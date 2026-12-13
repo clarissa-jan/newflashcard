@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magicard</title>
+<style>
+  body{font-family:"Comic Sans MS","Trebuchet MS",system-ui,sans-serif;background:linear-gradient(160deg,#ffd6e8,#fff3b0,#c7f0ff) fixed;color:#4a2c5e;text-align:center;margin:0;padding:16px}
+  h1{font-size:44px;margin:8px;color:#ff4f9a;text-shadow:3px 3px 0 #fff}
+  button{border:0;border-radius:16px;cursor:pointer;font:inherit;font-weight:bold;transition:transform .15s}
+  button:hover{transform:scale(1.06)}
+  .level{background:#ff6fae;color:#4a0d2b;padding:10px 18px;margin:4px;box-shadow:0 4px 0 #c93d7c}
+  .level:nth-child(2){background:#ffc83d;box-shadow:0 4px 0 #d99a00}
+  .level:nth-child(3){background:#5ed6c0;box-shadow:0 4px 0 #2a9d89}
+  details{background:#fffc;border-radius:20px;padding:12px;max-width:520px;margin:12px auto}
+  summary{cursor:pointer;font-weight:bold}
+  textarea{box-sizing:border-box;border:3px dashed #ff9ac6;border-radius:14px;padding:8px;font:inherit}
+  #papan{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-width:520px;margin:16px auto}
+  .kartu{height:90px;background:#a98bff;color:#2b1055;font-size:13px;padding:4px;box-shadow:0 4px 0 #7656d6;overflow-wrap:anywhere}
+  .buka{background:#fff}
+  .cocok{background:#b8f28b}
+  #menang{display:none;position:fixed;inset:0;background:#4a2c5e99;align-items:center;justify-content:center}
+  #menang div{background:#fff;border:6px solid #ffc83d;border-radius:24px;padding:24px;margin:16px}
+  #login,#app{max-width:520px;margin:auto}
+  #app{max-width:560px}
+  input{box-sizing:border-box;width:100%;border:3px solid #ff9ac6;border-radius:12px;padding:8px;margin:4px 0;font:inherit}
+  .baris{display:flex;gap:6px;align-items:center;margin:6px 0;text-align:left}
+  .baris span{flex:1;overflow-wrap:anywhere}
+  #info{min-height:48px;max-width:520px;margin:auto;font-weight:bold}
+</style>
+</head>
+<body>
+<h1>✨ Magicard ✨</h1>
+<p>Buat kartumu sendiri, lalu hafalkan sambil main.</p>
+<div id="login">
+  <p>Masuk dulu supaya materimu tersimpan.</p>
+  <input id="nama" placeholder="Nama pengguna" maxlength="20">
+  <input id="pin" type="password" placeholder="PIN (jangan pakai password asli)" maxlength="12">
+  <button class="level" onclick="masuk()">Masuk / Daftar</button>
+  <p id="pesan"></p>
+</div>
+<div id="app" hidden>
+<p>Halo, <b id="siapa"></b>! <button onclick="location.reload()">Keluar</button></p>
+<details open>
+  <summary>1. Isi materimu dulu</summary>
+  <input id="judul" placeholder="Judul materi, misalnya: Bahasa Inggris Bab 1">
+  <p>Satu materi per baris, minimal 2. Contoh: "Firewall adalah penyaring jaringan", "book - buku", atau "apple apel".</p>
+  <textarea id="isian" rows="9" style="width:100%;max-width:520px"></textarea><br>
+  <button class="level" onclick="simpanKartu()">Simpan materi</button>
+</details>
+<details><summary>📚 Riwayat materi</summary><div id="riwayat"></div></details>
+<p>2. Pilih level untuk mulai</p>
+<div>
+  <button class="level" onclick="mulai(4)">Mudah</button>
+  <button class="level" onclick="mulai(6)">Sedang</button>
+  <button class="level" onclick="mulai(8)">Sulit</button>
+</div>
+<p>Langkah: <b id="langkah">0</b> | Waktu: <b id="waktu">0</b> detik | Rekor: <b id="rekor">-</b></p>
+<div id="papan"></div>
+<p id="info"></p>
+<div id="menang"><div>
+  <h2>🎉🥳 Congrats! 🌟</h2>
+  <p>Poin kamu: <b id="poin" style="font-size:32px"></b></p>
+  <p id="rincian"></p>
+  <button class="level" onclick="mulai(level)">Ulang</button>
+  <button class="level" id="lanjut" onclick="mulai(level + 2)">Lanjut level berikutnya</button><br>
+  <button class="level" onclick="el('menang').style.display='none'">Tutup / ganti materi</button>
+</div></div>
+
+</div>
+
+<script>
+let data = [
+  ["Phishing","Penipuan pencuri data"],
+  ["Malware","Program jahat"],
+  ["Firewall","Penyaring lalu lintas jaringan"],
+  ["OTP","Kode sekali pakai"],
+  ["Backup","Salinan cadangan data"],
+  ["Enkripsi","Mengacak data agar rahasia"],
+  ["Ransomware","Mengunci data lalu minta tebusan"],
+  ["2FA","Login dengan dua langkah verifikasi"]
+];
+const el = id => document.getElementById(id);
+let user = null, akun = null;
+
+function baca(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e) { return null; } }
+function tulis(){
+  try { localStorage.setItem("akun:" + user, JSON.stringify(akun)); return true; } catch(e) { return false; }
+}
+async function acakPin(teks){
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(teks));
+  return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+async function masuk(){
+  const nama = el("nama").value.trim().toLowerCase(), pin = el("pin").value;
+  if (!nama || pin.length < 4) { el("pesan").textContent = "Isi nama dan PIN minimal 4 karakter."; return; }
+  const kode = await acakPin(nama + ":" + pin);
+  const lama = baca("akun:" + nama);
+  if (lama && lama.pin !== kode) { el("pesan").textContent = "PIN salah."; return; }
+  user = nama; akun = lama || {pin: kode, riwayat: []};
+  tulis();
+  el("siapa").textContent = nama;
+  el("login").hidden = true; el("app").hidden = false;
+  if (akun.riwayat.length) pakai(0);
+  tampilRiwayat();
+}
+function pakai(i){
+  el("judul").value = akun.riwayat[i].judul;
+  el("isian").value = akun.riwayat[i].teks;
+  el("info").textContent = "Materi \"" + akun.riwayat[i].judul + "\" siap dimainkan.";
+}
+function tampilRiwayat(){
+  const kotak = el("riwayat");
+  kotak.innerHTML = akun.riwayat.length ? "" : "Belum ada riwayat.";
+  akun.riwayat.forEach((r, i) => {
+    const baris = document.createElement("div"), teks = document.createElement("span");
+    baris.className = "baris"; teks.textContent = r.judul + " (" + r.tanggal + ")";
+    const a = document.createElement("button"), b = document.createElement("button");
+    a.textContent = "Pakai"; a.onclick = () => pakai(i);
+    b.textContent = "Hapus";
+    b.onclick = () => { if (confirm("Hapus materi ini?")) { akun.riwayat.splice(i, 1); tulis(); tampilRiwayat(); } };
+    baris.append(teks, a, b); kotak.appendChild(baris);
+  });
+}
+el("isian").value = data.map(p => p.join(" = ")).join("\n");
+
+function pisah(baris){
+  const t = baris.replace(/^\s*(\d+[.)]|[-•*])\s+/, "").replace(/\.\s*$/, "").trim();
+  const m = t.match(/^(.+?)(?:\s*[=:\t]\s*|\s+[-–—]\s+|\s+(?:adalah|ialah|yaitu|merupakan|artinya)\s+)(.+)$/i)
+         || t.match(/^(\S+)\s+(.+)$/); // tanpa tanda: kata pertama jadi istilah
+  return m ? [m[1].trim(), m[2].trim()] : null;
+}
+
+function simpanKartu(){
+  const baru = el("isian").value.split(/\n|;|\.\s+(?=[A-Z])/).map(pisah).filter(Boolean);
+  if (baru.length < 2) { el("info").textContent = "Isi minimal 2 materi (istilah dan artinya)."; return false; }
+  data = baru;
+  const judul = el("judul").value.trim() || data[0][0];
+  akun.riwayat = akun.riwayat.filter(r => r.judul !== judul);
+  akun.riwayat.unshift({judul, teks: el("isian").value, tanggal: new Date().toLocaleDateString("id-ID")});
+  if (!tulis()) alert("Browser tidak bisa menyimpan materi.");
+  tampilRiwayat();
+  clearInterval(timer); clearTimeout(jeda);
+  el("papan").innerHTML = "";
+  el("info").textContent = data.length + " pasangan tersimpan. Pilih level.";
+  return true;
+}
+
+let dibuka = [], langkah = 0, cocok = 0, pasang = 0, waktu = 0, timer, kunci = false, jeda, level;
+const acak = a => {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+function bacaRekor(){ try { return localStorage.getItem("rekor:" + user + ":" + pasang); } catch(e) { return null; } }
+function simpanRekor(n){ try { localStorage.setItem("rekor:" + user + ":" + pasang, n); } catch(e) {} }
+
+function mulai(n){
+  if (!simpanKartu()) return;
+  level = n; el("menang").style.display = "none";
+  document.querySelector("details").open = false;
+  clearInterval(timer); clearTimeout(jeda);
+  pasang = Math.min(n, data.length); dibuka = []; langkah = cocok = waktu = 0; kunci = false;
+  el("langkah").textContent = 0; el("waktu").textContent = 0;
+  el("rekor").textContent = bacaRekor() || "-";
+  el("info").textContent = "Buka dua kartu.";
+  const kartu = [];
+  acak([...data]).slice(0, pasang).forEach((p, id) => p.forEach(teks => kartu.push({id, teks, arti: p.join(" = ")})));
+  el("papan").innerHTML = "";
+  acak(kartu).forEach(k => {
+    const b = document.createElement("button");
+    b.className = "kartu"; b.textContent = "?";
+    b.onclick = () => buka(b, k);
+    el("papan").appendChild(b);
+  });
+  timer = setInterval(() => el("waktu").textContent = ++waktu, 1000);
+}
+
+function buka(b, k){
+  if (kunci || b.textContent !== "?") return;
+  b.textContent = k.teks; b.classList.add("buka");
+  dibuka.push({b, k});
+  if (dibuka.length < 2) return;
+  el("langkah").textContent = ++langkah;
+  const [a, c] = dibuka;
+  if (a.k.id === c.k.id) {
+    dibuka.forEach(x => x.b.classList.add("cocok"));
+    el("info").textContent = a.k.arti;
+    dibuka = [];
+    if (++cocok === pasang) selesai();
+  } else {
+    kunci = true;
+    jeda = setTimeout(() => {
+      dibuka.forEach(x => { x.b.textContent = "?"; x.b.classList.remove("buka"); });
+      dibuka = []; kunci = false;
+    }, 900);
+  }
+}
+
+function selesai(){
+  clearInterval(timer);
+  const lama = Number(bacaRekor());
+  if (!lama || langkah < lama) { simpanRekor(langkah); el("rekor").textContent = langkah; }
+  const poin = Math.max(pasang * 10, pasang * 100 - (langkah - pasang) * 10);
+  el("poin").textContent = poin;
+  el("rincian").textContent = langkah + " langkah, " + waktu + " detik";
+  el("lanjut").style.display = level < 8 && data.length > level ? "" : "none";
+  el("menang").style.display = "flex";
+}
+</script>
+</body>
+</html>

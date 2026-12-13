@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MemoMatch</title>
+<style>
+  body{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;text-align:center;margin:0;padding:16px}
+  button{border:0;border-radius:8px;cursor:pointer;font:inherit}
+  .level{background:#38bdf8;color:#0f172a;padding:10px 16px;margin:4px}
+  #papan{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-width:520px;margin:16px auto}
+  .kartu{height:90px;background:#334155;color:#fff;font-size:13px;padding:4px}
+  .buka{background:#f8fafc;color:#0f172a}
+  .cocok{background:#4ade80;color:#052e16}
+  #menang{display:none;position:fixed;inset:0;background:#000c;align-items:center;justify-content:center}
+  #menang div{background:#f8fafc;color:#0f172a;border-radius:16px;padding:24px;margin:16px}
+  #info{min-height:48px;max-width:520px;margin:auto}
+</style>
+</head>
+<body>
+<h1>MemoMatch</h1>
+<p>Buat kartumu sendiri, lalu hafalkan sambil main.</p>
+<details open>
+  <summary>1. Isi materimu dulu</summary>
+  <p>Satu materi per baris, minimal 2. Contoh: "Firewall adalah penyaring jaringan", "book - buku", atau "apple apel".</p>
+  <textarea id="isian" rows="9" style="width:100%;max-width:520px"></textarea><br>
+  <button class="level" onclick="simpanKartu()">Simpan materi</button>
+</details>
+<p>2. Pilih level untuk mulai</p>
+<div>
+  <button class="level" onclick="mulai(4)">Mudah</button>
+  <button class="level" onclick="mulai(6)">Sedang</button>
+  <button class="level" onclick="mulai(8)">Sulit</button>
+</div>
+<p>Langkah: <b id="langkah">0</b> | Waktu: <b id="waktu">0</b> detik | Rekor: <b id="rekor">-</b></p>
+<div id="papan"></div>
+<p id="info"></p>
+<div id="menang"><div>
+  <h2>🎉 Congrats!</h2>
+  <p>Poin kamu: <b id="poin" style="font-size:32px"></b></p>
+  <p id="rincian"></p>
+  <button class="level" onclick="mulai(level)">Ulang</button>
+  <button class="level" id="lanjut" onclick="mulai(level + 2)">Lanjut level berikutnya</button><br>
+  <button class="level" onclick="el('menang').style.display='none'">Tutup / ganti materi</button>
+</div></div>
+
+<script>
+let data = [
+  ["Phishing","Penipuan pencuri data"],
+  ["Malware","Program jahat"],
+  ["Firewall","Penyaring lalu lintas jaringan"],
+  ["OTP","Kode sekali pakai"],
+  ["Backup","Salinan cadangan data"],
+  ["Enkripsi","Mengacak data agar rahasia"],
+  ["Ransomware","Mengunci data lalu minta tebusan"],
+  ["2FA","Login dengan dua langkah verifikasi"]
+];
+const el = id => document.getElementById(id);
+try { data = JSON.parse(localStorage.getItem("kartuku")) || data; } catch(e) {}
+el("isian").value = data.map(p => p.join(" = ")).join("\n");
+
+function pisah(baris){
+  const t = baris.replace(/^\s*(\d+[.)]|[-•*])\s+/, "").replace(/\.\s*$/, "").trim();
+  const m = t.match(/^(.+?)(?:\s*[=:\t]\s*|\s+[-–—]\s+|\s+(?:adalah|ialah|yaitu|merupakan|artinya)\s+)(.+)$/i)
+         || t.match(/^(\S+)\s+(.+)$/); // tanpa tanda: kata pertama jadi istilah
+  return m ? [m[1].trim(), m[2].trim()] : null;
+}
+
+function simpanKartu(){
+  const baru = el("isian").value.split(/\n|;|\.\s+(?=[A-Z])/).map(pisah).filter(Boolean);
+  if (baru.length < 2) { el("info").textContent = "Isi minimal 2 materi (istilah dan artinya)."; return false; }
+  data = baru;
+  try { localStorage.setItem("kartuku", JSON.stringify(data)); } catch(e) {}
+  clearInterval(timer); clearTimeout(jeda);
+  el("papan").innerHTML = "";
+  el("info").textContent = data.length + " pasangan tersimpan. Pilih level.";
+  return true;
+}
+
+let dibuka = [], langkah = 0, cocok = 0, pasang = 0, waktu = 0, timer, kunci = false, jeda, level;
+const acak = a => {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+function bacaRekor(){ try { return localStorage.getItem("rekor" + pasang); } catch(e) { return null; } }
+function simpanRekor(n){ try { localStorage.setItem("rekor" + pasang, n); } catch(e) {} }
+
+function mulai(n){
+  if (!simpanKartu()) return;
+  level = n; el("menang").style.display = "none";
+  document.querySelector("details").open = false;
+  clearInterval(timer); clearTimeout(jeda);
+  pasang = Math.min(n, data.length); dibuka = []; langkah = cocok = waktu = 0; kunci = false;
+  el("langkah").textContent = 0; el("waktu").textContent = 0;
+  el("rekor").textContent = bacaRekor() || "-";
+  el("info").textContent = "Buka dua kartu.";
+  const kartu = [];
+  acak([...data]).slice(0, pasang).forEach((p, id) => p.forEach(teks => kartu.push({id, teks, arti: p.join(" = ")})));
+  el("papan").innerHTML = "";
+  acak(kartu).forEach(k => {
+    const b = document.createElement("button");
+    b.className = "kartu"; b.textContent = "?";
+    b.onclick = () => buka(b, k);
+    el("papan").appendChild(b);
+  });
+  timer = setInterval(() => el("waktu").textContent = ++waktu, 1000);
+}
+
+function buka(b, k){
+  if (kunci || b.textContent !== "?") return;
+  b.textContent = k.teks; b.classList.add("buka");
+  dibuka.push({b, k});
+  if (dibuka.length < 2) return;
+  el("langkah").textContent = ++langkah;
+  const [a, c] = dibuka;
+  if (a.k.id === c.k.id) {
+    dibuka.forEach(x => x.b.classList.add("cocok"));
+    el("info").textContent = a.k.arti;
+    dibuka = [];
+    if (++cocok === pasang) selesai();
+  } else {
+    kunci = true;
+    jeda = setTimeout(() => {
+      dibuka.forEach(x => { x.b.textContent = "?"; x.b.classList.remove("buka"); });
+      dibuka = []; kunci = false;
+    }, 900);
+  }
+}
+
+function selesai(){
+  clearInterval(timer);
+  const lama = Number(bacaRekor());
+  if (!lama || langkah < lama) { simpanRekor(langkah); el("rekor").textContent = langkah; }
+  const poin = Math.max(pasang * 10, pasang * 100 - (langkah - pasang) * 10);
+  el("poin").textContent = poin;
+  el("rincian").textContent = langkah + " langkah, " + waktu + " detik";
+  el("lanjut").style.display = level < 8 && data.length > level ? "" : "none";
+  el("menang").style.display = "flex";
+}
+</script>
+</body>
+</html>
